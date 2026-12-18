@@ -1,0 +1,6 @@
+{
+  "name": "Smart School Attendance",
+  "description": "Bilingual (Bengali & English) Smart School Attendance Management System with continuous QR ID scanning, automatic ID card generation, manual roll call, and attendance analytics.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
