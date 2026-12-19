@@ -8,6 +8,7 @@ import {
   Image as ImageIcon,
   Search,
   Send,
+  Trash2,
   Upload,
   X,
   XCircle,
@@ -64,12 +65,14 @@ function getDayCount(fromDate: string, toDate: string): number {
 export function LeaveApplicationView() {
   const {
     user,
+    lang,
     t,
     students,
     leaveApplications,
     settings,
     createLeaveApplication,
     updateLeaveStatus,
+    removeLeaveApplication,
   } = useApp();
 
   const isStudentUser = user?.role === 'student';
@@ -110,6 +113,7 @@ export function LeaveApplicationView() {
   const [search, setSearch] = useState('');
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
   const [previewApp, setPreviewApp] = useState<LeaveApplication | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const catalog = useMemo(
     () => getEffectiveCatalog(settings.classCatalog),
@@ -228,7 +232,6 @@ export function LeaveApplicationView() {
         <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
           {t.leave.title}
         </h1>
-        <p className="text-sm text-slate-500 mt-0.5">{t.leave.subtitle}</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -567,7 +570,7 @@ export function LeaveApplicationView() {
                         </div>
                       </div>
 
-                      <div className="shrink-0">
+                      <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
                         {app.status === 'Pending' && (
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold">
                             <Clock className="w-3.5 h-3.5" />
@@ -586,6 +589,43 @@ export function LeaveApplicationView() {
                             <span>{t.leave.rejected}</span>
                           </span>
                         )}
+
+                        {!isStudentUser &&
+                          (confirmDeleteId === app.id ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  removeLeaveApplication(app.id);
+                                  if (previewApp?.id === app.id) {
+                                    setPreviewApp(null);
+                                  }
+                                  setConfirmDeleteId(null);
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer transition-colors"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>{lang === 'bn' ? 'নিশ্চিত' : 'Confirm'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold cursor-pointer transition-colors"
+                              >
+                                {lang === 'bn' ? 'বাতিল' : 'Cancel'}
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(app.id)}
+                              title={lang === 'bn' ? 'ডিলিট করুন' : 'Delete application'}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-red-200 bg-white hover:bg-red-50 text-red-700 text-xs font-semibold cursor-pointer transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>{lang === 'bn' ? 'ডিলিট' : 'Delete'}</span>
+                            </button>
+                          ))}
                       </div>
                     </div>
 

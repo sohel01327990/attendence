@@ -178,16 +178,50 @@ export function cacheAccounts(accounts: StoredAccount[]): void {
 
 export function addAccount(account: Omit<StoredAccount, 'id' | 'createdAt'>): StoredAccount {
   const accounts = getAccounts();
-  if (accounts.some((a) => a.email.toLowerCase() === account.email.toLowerCase())) {
+  const cleanEmail = account.email.trim().toLowerCase();
+  if (
+    cleanEmail &&
+    accounts.some((a) => a.email.trim().toLowerCase() === cleanEmail)
+  ) {
     throw new Error('An account with this email already exists.');
   }
   const next: StoredAccount = {
     ...account,
+    email: account.email.trim(),
     id: `usr-${Date.now()}`,
     createdAt: new Date().toISOString(),
   };
   writeJson(KEYS.ACCOUNTS, [...accounts, next]);
   return next;
+}
+
+export function updateAccount(
+  id: string,
+  patch: Partial<Omit<StoredAccount, 'id' | 'createdAt'>>
+): StoredAccount {
+  const accounts = getAccounts();
+  const idx = accounts.findIndex((a) => a.id === id);
+  if (idx === -1) {
+    throw new Error('Account not found.');
+  }
+  const nextEmail = patch.email !== undefined ? patch.email.trim() : accounts[idx].email;
+  if (
+    nextEmail &&
+    accounts.some(
+      (a, i) => i !== idx && a.email.trim().toLowerCase() === nextEmail.toLowerCase()
+    )
+  ) {
+    throw new Error('An account with this email already exists.');
+  }
+  const updated: StoredAccount = {
+    ...accounts[idx],
+    ...patch,
+    email: nextEmail,
+  };
+  const nextList = [...accounts];
+  nextList[idx] = updated;
+  writeJson(KEYS.ACCOUNTS, nextList);
+  return updated;
 }
 
 export function deleteAccount(id: string): void {
@@ -199,7 +233,9 @@ export function deleteAccount(id: string): void {
 export function authenticateUser(email: string, password: string): AppUser | null {
   const accounts = getAccounts();
   const match = accounts.find(
-    (a) => a.email.trim().toLowerCase() === email.trim().toLowerCase() && a.password === password
+    (a) =>
+      a.email.trim().toLowerCase() === email.trim().toLowerCase() &&
+      a.password === password
   );
   if (!match) return null;
   const user: AppUser = {
@@ -208,7 +244,39 @@ export function authenticateUser(email: string, password: string): AppUser | nul
     email: match.email,
     role: match.role,
     studentId: match.studentId,
+    permissions: match.permissions,
     createdAt: match.createdAt,
+  };
+  writeJson(KEYS.SESSION, user);
+  return user;
+}
+
+export function authenticateStudentById(rawStudentId: string): AppUser | null {
+  const cleanId = rawStudentId.trim().toUpperCase();
+  if (!cleanId) return null;
+
+  const matchedStudent = getStudents().find(
+    (s) => s.active && s.studentId.trim().toUpperCase() === cleanId
+  );
+
+  const matchedAccount = getAccounts().find(
+    (a) =>
+      a.role === 'student' &&
+      (a.studentId ?? '').trim().toUpperCase() === cleanId
+  );
+
+  if (!matchedStudent && !matchedAccount) {
+    return null;
+  }
+
+  const user: AppUser = {
+    id: matchedAccount?.id ?? `stu-${matchedStudent!.id}`,
+    name: matchedStudent?.name ?? matchedAccount!.name,
+    email: matchedAccount?.email ?? '',
+    role: 'student',
+    studentId: matchedStudent?.studentId ?? matchedAccount!.studentId,
+    permissions: matchedAccount?.permissions ?? ['portal', 'leave'],
+    createdAt: matchedStudent?.createdAt ?? matchedAccount!.createdAt,
   };
   writeJson(KEYS.SESSION, user);
   return user;
@@ -685,6 +753,12 @@ export function submitLeaveApplication(
   };
   writeJson(KEYS.LEAVE_APPS, [created, ...list]);
   return created;
+}
+
+export function deleteLeaveApplication(id: string): LeaveApplication[] {
+  const next = getLeaveApplications().filter((app) => app.id !== id);
+  writeJson(KEYS.LEAVE_APPS, next);
+  return next;
 }
 
 function enumerateDateRange(fromDate: string, toDate: string): string[] {

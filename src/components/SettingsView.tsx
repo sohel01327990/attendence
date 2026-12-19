@@ -10,22 +10,30 @@ import {
   Image as ImageIcon,
   Layers,
   Mail,
+  Pencil,
   Plus,
   RotateCcw,
   Save,
   ShieldAlert,
+  ShieldCheck,
   Trash2,
   Upload,
   Users,
+  X,
 } from 'lucide-react';
 import { SCHOOL_CREST_URL } from '../constants/assets';
 import { CLASS_CATALOG, getEffectiveCatalog } from '../constants/classes';
+import {
+  DEFAULT_PERMISSIONS_BY_ROLE,
+  getPermissionOptionsForRole,
+} from '../constants/permissions';
 import { useApp } from '../contexts/AppContext';
 import {
   DEFAULT_DAILY_CHECK_ITEMS,
   parseBackupJson,
 } from '../services/storageService';
 import type {
+  ActiveTab,
   ClassGroupConfig,
   DailyCheckItemConfig,
   FullBackupPayload,
@@ -91,6 +99,7 @@ export function SettingsView() {
     accounts,
     updateSchoolSettings,
     createStaffAccount,
+    updateStaffAccount,
     removeStaffAccount,
     resetAttendanceLogs,
     resetAllData,
@@ -169,8 +178,14 @@ export function SettingsView() {
   const [staffEmail, setStaffEmail] = useState('');
   const [staffPassword, setStaffPassword] = useState('');
   const [staffRole, setStaffRole] = useState<UserRole>('teacher');
+  const [staffPermissions, setStaffPermissions] = useState<ActiveTab[]>(
+    DEFAULT_PERMISSIONS_BY_ROLE.teacher
+  );
   const [linkedStudentId, setLinkedStudentId] = useState('');
   const [staffError, setStaffError] = useState('');
+  const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
+  const [editAccRole, setEditAccRole] = useState<UserRole>('teacher');
+  const [editAccPermissions, setEditAccPermissions] = useState<ActiveTab[]>([]);
 
   // Backup, Restore, Gmail & Reset states
   const [newGmailInput, setNewGmailInput] = useState(
@@ -395,9 +410,74 @@ export function SettingsView() {
     });
   };
 
+  const handleStaffRoleChange = (nextRole: UserRole) => {
+    setStaffRole(nextRole);
+    setStaffPermissions([...DEFAULT_PERMISSIONS_BY_ROLE[nextRole]]);
+  };
+
+  const toggleStaffPermission = (tabId: ActiveTab) => {
+    setStaffPermissions((prev) =>
+      prev.includes(tabId) ? prev.filter((id) => id !== tabId) : [...prev, tabId]
+    );
+  };
+
+  const startEditingAccount = (acc: (typeof accounts)[number]) => {
+    setEditingAccountId(acc.id);
+    setEditAccRole(acc.role);
+    setEditAccPermissions(
+      Array.isArray(acc.permissions)
+        ? [...acc.permissions]
+        : [...DEFAULT_PERMISSIONS_BY_ROLE[acc.role]]
+    );
+  };
+
+  const toggleEditAccountPermission = (tabId: ActiveTab) => {
+    setEditAccPermissions((prev) =>
+      prev.includes(tabId) ? prev.filter((id) => id !== tabId) : [...prev, tabId]
+    );
+  };
+
+  const handleSaveAccountAccess = (accId: string) => {
+    setStaffError('');
+    if (editAccPermissions.length === 0) {
+      setStaffError(
+        lang === 'bn'
+          ? 'কমপক্ষে একটি অ্যাক্সেস নির্বাচন করুন।'
+          : 'Select at least one access permission.'
+      );
+      return;
+    }
+    try {
+      updateStaffAccount(accId, {
+        role: editAccRole,
+        permissions: editAccPermissions,
+      });
+      setEditingAccountId(null);
+      showSaved(t.settings.savedSuccess);
+    } catch (err) {
+      setStaffError(err instanceof Error ? err.message : 'Failed to update access');
+    }
+  };
+
   const handleCreateStaff = (e: FormEvent) => {
     e.preventDefault();
     setStaffError('');
+    if (staffPermissions.length === 0) {
+      setStaffError(
+        lang === 'bn'
+          ? 'ইউজারকে কমপক্ষে একটি অ্যাক্সেস দিন।'
+          : 'Select at least one access permission for this user.'
+      );
+      return;
+    }
+    if (staffRole === 'student' && !linkedStudentId.trim()) {
+      setStaffError(
+        lang === 'bn'
+          ? 'শিক্ষার্থীর জন্য আইডি নম্বর (Student ID) অবশ্যই দিন।'
+          : 'Please enter a Student ID for the student account.'
+      );
+      return;
+    }
     try {
       createStaffAccount({
         name: staffName.trim(),
@@ -408,11 +488,13 @@ export function SettingsView() {
           staffRole === 'student' && linkedStudentId.trim()
             ? linkedStudentId.trim().toUpperCase()
             : undefined,
+        permissions: staffPermissions,
       });
       setStaffName('');
       setStaffEmail('');
       setStaffPassword('');
       setLinkedStudentId('');
+      setStaffPermissions([...DEFAULT_PERMISSIONS_BY_ROLE[staffRole]]);
       showSaved(t.settings.savedSuccess);
     } catch (err) {
       setStaffError(err instanceof Error ? err.message : 'Failed to add account');
@@ -670,11 +752,10 @@ export function SettingsView() {
         <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
           {t.settings.title}
         </h1>
-        <p className="text-sm text-slate-500 mt-0.5">{t.settings.subtitle}</p>
       </div>
 
       {/* Sub-navigation Tabs */}
-      <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-xl w-fit">
+      <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-xl w-full lg:w-fit">
         {(
           [
             { id: 'branding', label: t.settings.brandingTab },
@@ -794,7 +875,7 @@ export function SettingsView() {
                     {loginOverlayOpacity}%
                   </span>
                 </div>
-                <div className="grid grid-cols-6 gap-1.5">
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
                   {OVERLAY_STEPS.map((val) => (
                     <button
                       key={val}
@@ -1498,7 +1579,7 @@ export function SettingsView() {
         </div>
       )}
 
-      {/* TAB 5: USERS */}
+      {/* TAB 5: USERS & CLICKABLE ACCESS PERMISSIONS */}
       {tab === 'staff' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl overflow-hidden">
@@ -1509,38 +1590,178 @@ export function SettingsView() {
               </h2>
             </div>
             <div className="divide-y divide-slate-200">
-              {accounts.map((acc) => (
-                <div
-                  key={acc.id}
-                  className="px-5 py-3 flex items-center justify-between gap-3"
-                >
-                  <div>
-                    <div className="text-sm font-semibold text-slate-900">
-                      {acc.name}
+              {accounts.map((acc) => {
+                const isEditing = editingAccountId === acc.id;
+                const effectivePerms = Array.isArray(acc.permissions)
+                  ? acc.permissions
+                  : DEFAULT_PERMISSIONS_BY_ROLE[acc.role];
+                const editOptions = getPermissionOptionsForRole(editAccRole);
+
+                return (
+                  <div key={acc.id} className="px-5 py-3.5 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-slate-900 flex items-center gap-2 flex-wrap">
+                          <span>{acc.name}</span>
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                            {acc.role === 'admin'
+                              ? t.adminRole
+                              : acc.role === 'teacher'
+                                ? t.teacherRole
+                                : t.studentRole}
+                          </span>
+                        </div>
+                        <div className="text-xs text-slate-500 font-mono-tabular mt-0.5 break-all">
+                          {acc.email || (lang === 'bn' ? 'পাসওয়ার্ড ছাড়া আইডি লগইন' : 'Passwordless ID Login')}
+                          {acc.role === 'student' && acc.studentId
+                            ? ` · ${acc.studentId}`
+                            : ''}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1 mt-2">
+                          {effectivePerms.map((permId) => {
+                            const meta = getPermissionOptionsForRole(acc.role).find(
+                              (o) => o.id === permId
+                            );
+                            return (
+                              <span
+                                key={permId}
+                                className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-emerald-50 border border-emerald-200 text-emerald-800"
+                              >
+                                {meta ? (lang === 'bn' ? meta.labelBn : meta.labelEn) : permId}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            isEditing
+                              ? setEditingAccountId(null)
+                              : startEditingAccount(acc)
+                          }
+                          title={lang === 'bn' ? 'অ্যাক্সেস পরিবর্তন' : 'Edit Access'}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold cursor-pointer ${
+                            isEditing
+                              ? 'bg-slate-900 border-slate-900 text-white'
+                              : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          {isEditing ? (
+                            <X className="w-3.5 h-3.5" />
+                          ) : (
+                            <Pencil className="w-3.5 h-3.5 text-emerald-700" />
+                          )}
+                          <span className="hidden sm:inline">
+                            {isEditing
+                              ? t.common.close
+                              : lang === 'bn'
+                                ? 'অ্যাক্সেস'
+                                : 'Access'}
+                          </span>
+                        </button>
+
+                        {acc.id !== user?.id && (
+                          <button
+                            type="button"
+                            onClick={() => removeStaffAccount(acc.id)}
+                            title={t.common.delete}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-700 hover:bg-red-50 cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <div className="text-xs text-slate-500 font-mono-tabular">
-                      {acc.email} ·{' '}
-                      {acc.role === 'admin'
-                        ? t.adminRole
-                        : acc.role === 'teacher'
-                          ? t.teacherRole
-                          : t.studentRole}
-                      {acc.role === 'student' && acc.studentId
-                        ? ` · ${acc.studentId}`
-                        : ''}
-                    </div>
+
+                    {isEditing && (
+                      <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <ShieldCheck className="w-4 h-4 text-emerald-700" />
+                            <span className="text-xs font-bold text-slate-900">
+                              {lang === 'bn'
+                                ? 'অ্যাক্সেস নির্বাচন করুন'
+                                : 'Select Access Permissions'}
+                            </span>
+                          </div>
+                          <select
+                            value={editAccRole}
+                            onChange={(e) => {
+                              const nextRole = e.target.value as UserRole;
+                              setEditAccRole(nextRole);
+                              setEditAccPermissions([
+                                ...DEFAULT_PERMISSIONS_BY_ROLE[nextRole],
+                              ]);
+                            }}
+                            className="px-2.5 py-1 text-xs border border-slate-200 rounded-md bg-white"
+                          >
+                            <option value="teacher">{t.teacherRole}</option>
+                            <option value="admin">{t.adminRole}</option>
+                            <option value="student">{t.studentRole}</option>
+                          </select>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                          {editOptions.map((opt) => {
+                            const checked = editAccPermissions.includes(opt.id);
+                            return (
+                              <label
+                                key={opt.id}
+                                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-md border text-xs cursor-pointer transition-colors ${
+                                  checked
+                                    ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-medium'
+                                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleEditAccountPermission(opt.id)}
+                                  className="rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
+                                />
+                                <span>{lang === 'bn' ? opt.labelBn : opt.labelEn}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <div className="flex items-center gap-2 text-[11px] font-semibold">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditAccPermissions(editOptions.map((o) => o.id))
+                              }
+                              className="text-emerald-700 hover:underline cursor-pointer"
+                            >
+                              {lang === 'bn' ? 'সব নির্বাচন' : 'Select All'}
+                            </button>
+                            <span className="text-slate-300">·</span>
+                            <button
+                              type="button"
+                              onClick={() => setEditAccPermissions([])}
+                              className="text-slate-500 hover:underline cursor-pointer"
+                            >
+                              {lang === 'bn' ? 'সব বাদ' : 'Clear'}
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleSaveAccountAccess(acc.id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer"
+                          >
+                            <Save className="w-3.5 h-3.5" />
+                            <span>{t.common.save}</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  {acc.id !== user?.id && (
-                    <button
-                      type="button"
-                      onClick={() => removeStaffAccount(acc.id)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-red-700 hover:bg-red-50 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
@@ -1553,6 +1774,20 @@ export function SettingsView() {
             </h2>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
+                {t.settings.staffRole}
+              </label>
+              <select
+                value={staffRole}
+                onChange={(e) => handleStaffRoleChange(e.target.value as UserRole)}
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+              >
+                <option value="teacher">{t.teacherRole}</option>
+                <option value="admin">{t.adminRole}</option>
+                <option value="student">{t.studentRole}</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
                 {t.settings.staffName}
               </label>
               <input
@@ -1563,57 +1798,20 @@ export function SettingsView() {
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
               />
             </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                {t.email}
-              </label>
-              <input
-                type="email"
-                required
-                value={staffEmail}
-                onChange={(e) => setStaffEmail(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                {t.password}
-              </label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={staffPassword}
-                onChange={(e) => setStaffPassword(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                {t.settings.staffRole}
-              </label>
-              <select
-                value={staffRole}
-                onChange={(e) => setStaffRole(e.target.value as UserRole)}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
-              >
-                <option value="teacher">{t.teacherRole}</option>
-                <option value="admin">{t.adminRole}</option>
-                <option value="student">{t.studentRole}</option>
-              </select>
-            </div>
-            {staffRole === 'student' && (
+
+            {staffRole === 'student' ? (
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  {t.settings.linkedStudentId}
+                  {t.settings.linkedStudentId} *
                 </label>
                 <input
                   type="text"
+                  required
                   list="settings-student-id-list"
                   value={linkedStudentId}
                   onChange={(e) => setLinkedStudentId(e.target.value)}
                   placeholder="STD-2026-001"
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg font-mono-tabular"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg font-mono-tabular uppercase"
                 />
                 <datalist id="settings-student-id-list">
                   {students.map((s) => (
@@ -1622,8 +1820,100 @@ export function SettingsView() {
                     </option>
                   ))}
                 </datalist>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  {lang === 'bn'
+                    ? 'শিক্ষার্থীর জন্য পাসওয়ার্ড লাগবে না — শুধু এই আইডি দিয়ে লগইন করবে।'
+                    : 'No password needed for students — they log in using this Student ID only.'}
+                </p>
               </div>
+            ) : (
+              <>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {t.email}
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={staffEmail}
+                    onChange={(e) => setStaffEmail(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {t.password}
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={staffPassword}
+                    onChange={(e) => setStaffPassword(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                  />
+                </div>
+              </>
             )}
+
+            {/* Clickable Checkbox Access Control */}
+            <div className="pt-2 border-t border-slate-200 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>
+                    {lang === 'bn'
+                      ? 'কোন কোন অংশে অ্যাক্সেস পাবে (ক্লিক করে সিলেক্ট করুন)'
+                      : 'Access Permissions (Click to Select)'}
+                  </span>
+                </span>
+              </div>
+              <div className="flex items-center gap-2 text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStaffPermissions(
+                      getPermissionOptionsForRole(staffRole).map((o) => o.id)
+                    )
+                  }
+                  className="text-emerald-700 hover:underline cursor-pointer"
+                >
+                  {lang === 'bn' ? 'সব সিলেক্ট' : 'Select All'}
+                </button>
+                <span className="text-slate-300">·</span>
+                <button
+                  type="button"
+                  onClick={() => setStaffPermissions([])}
+                  className="text-slate-500 hover:underline cursor-pointer"
+                >
+                  {lang === 'bn' ? 'সব বাদ' : 'Clear All'}
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {getPermissionOptionsForRole(staffRole).map((opt) => {
+                  const checked = staffPermissions.includes(opt.id);
+                  return (
+                    <label
+                      key={opt.id}
+                      className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-xs cursor-pointer transition-colors ${
+                        checked
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-950 font-medium'
+                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleStaffPermission(opt.id)}
+                        className="rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
+                      />
+                      <span>{lang === 'bn' ? opt.labelBn : opt.labelEn}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
             {staffError && (
               <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
                 {staffError}
@@ -1664,7 +1954,7 @@ export function SettingsView() {
               </div>
 
               {/* Current DB Counts Summary */}
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 text-center">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 text-center">
                 {[
                   {
                     label: lang === 'bn' ? 'শিক্ষার্থী' : 'Students',

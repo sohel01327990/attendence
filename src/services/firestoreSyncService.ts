@@ -157,6 +157,10 @@ export async function fsSaveLeaveApplication(app: LeaveApplication): Promise<voi
   await setDoc(doc(db, COLLECTIONS.LEAVE_APPS, app.id), stripUndefined(app));
 }
 
+export async function fsDeleteLeaveApplication(id: string): Promise<void> {
+  await deleteDoc(doc(db, COLLECTIONS.LEAVE_APPS, id));
+}
+
 export async function fsSaveFineAdjustment(adj: FineAdjustmentRecord): Promise<void> {
   await setDoc(doc(db, COLLECTIONS.FINE_ADJ, adj.studentId), stripUndefined(adj));
 }

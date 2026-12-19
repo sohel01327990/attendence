@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { SCHOOL_CREST_URL } from '../constants/assets';
+import { userHasTabAccess } from '../constants/permissions';
 import { useApp } from '../contexts/AppContext';
 import type { ActiveTab } from '../types/attendance';
 
@@ -126,8 +127,7 @@ export function AppShell({ children }: AppShellProps) {
   ];
 
   const visibleNav = navItems.filter(
-    (item) =>
-      item.enabled !== false && (user?.role ? item.roles.includes(user.role) : false)
+    (item) => item.enabled !== false && userHasTabAccess(user, item.id)
   );
 
   const currentNavLabel =
@@ -142,7 +142,7 @@ export function AppShell({ children }: AppShellProps) {
   return (
     <div className="min-h-screen bg-[#FFFFFF] flex flex-col lg:flex-row">
       {/* Desktop Sidebar */}
-      <aside className="no-print hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-[#F4C500] border-r border-slate-200 sticky top-0 h-screen">
+      <aside className="no-print hidden lg:flex lg:flex-col lg:w-60 xl:w-64 lg:shrink-0 bg-[#F4C500] border-r border-slate-200 sticky top-0 h-screen">
         <div className="px-5 h-[72px] bg-[#5BBED5] border-b border-cyan-700/20 flex items-center justify-center shrink-0">
           <img
             src={logoSrc}
@@ -215,7 +215,7 @@ export function AppShell({ children }: AppShellProps) {
       </aside>
 
       {/* Mobile Compact Header (<= 15% viewport height) */}
-      <header className="no-print lg:hidden sticky top-0 z-30 bg-white border-b border-slate-200 px-4 py-2.5 flex items-center justify-between gap-3">
+      <header className="no-print lg:hidden sticky top-0 z-30 h-14 bg-white border-b border-slate-200 px-3 sm:px-4 flex items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
           <img
             src={logoSrc}
@@ -249,8 +249,14 @@ export function AppShell({ children }: AppShellProps) {
 
       {/* Mobile Slide-down Navigation Drawer */}
       {mobileMenuOpen && (
-        <div className="no-print lg:hidden fixed inset-0 top-[53px] z-40 bg-slate-900/30 backdrop-blur-[1px]">
-          <div className="bg-[#F4C500] border-b border-amber-700/25 p-3 space-y-1 shadow-md">
+        <div
+          className="no-print lg:hidden fixed inset-0 top-14 z-40 bg-slate-900/30 backdrop-blur-[1px]"
+          onClick={() => setMobileMenuOpen(false)}
+        >
+          <div
+            className="bg-[#F4C500] border-b border-amber-700/25 p-3 space-y-1 shadow-md max-h-[calc(100dvh-3.5rem)] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
             {visibleNav.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -308,11 +314,11 @@ export function AppShell({ children }: AppShellProps) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1280px] w-full mx-auto relative">
+        <main className="flex-1 p-3 sm:p-5 lg:p-6 xl:p-8 max-w-[1440px] w-full min-w-0 mx-auto relative">
           {/* Centered Software-Wide School Logo Watermark */}
           <div
             aria-hidden="true"
-            className="pointer-events-none select-none fixed inset-0 lg:left-64 print:left-0 z-0 flex items-center justify-center overflow-hidden print:opacity-50"
+            className="pointer-events-none select-none fixed inset-0 lg:left-60 xl:left-64 print:left-0 z-0 flex items-center justify-center overflow-hidden print:opacity-50"
           >
             <img
               src={logoSrc}

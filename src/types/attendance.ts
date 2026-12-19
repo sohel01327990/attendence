@@ -8,6 +8,7 @@ export interface AppUser {
   email: string;
   role: UserRole;
   studentId?: string; // Linked Student ID when role === 'student'
+  permissions?: ActiveTab[]; // Explicit clickable module/tab permissions
   createdAt: string;
 }
 

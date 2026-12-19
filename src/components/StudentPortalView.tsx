@@ -131,7 +131,6 @@ export function StudentPortalView() {
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
             {t.portal.title}
           </h1>
-          <p className="text-sm text-slate-500 mt-0.5">{t.portal.subtitle}</p>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-8 sm:p-12 text-center max-w-xl mx-auto">
@@ -154,7 +153,6 @@ export function StudentPortalView() {
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
             {t.portal.title}
           </h1>
-          <p className="text-sm text-slate-500 mt-0.5">{t.portal.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -334,7 +332,7 @@ export function StudentPortalView() {
                   {fineSummary.rate}
                 </span>
               </div>
-              <div className="grid grid-cols-4 gap-2 text-center bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs">
                 <div>
                   <div className="text-slate-500">{t.fine.grossFineCol}</div>
                   <div className="font-bold font-mono-tabular text-slate-900 mt-0.5">

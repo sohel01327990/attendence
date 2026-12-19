@@ -873,10 +873,10 @@ export function DailyCheckView() {
       </div>
 
       {/* Compact Search, Scan ID & Tools Strip */}
-      <div className="no-print flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-white border border-slate-200 rounded-xl px-4 py-3">
+      <div className="no-print flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-[#F4C500] border border-[#d9af00] rounded-xl px-4 py-3 shadow-xs">
         <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 flex-wrap">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchCode}
@@ -886,7 +886,7 @@ export function DailyCheckView() {
                   ? 'আইডি, রোল বা নাম দিয়ে খুঁজুন...'
                   : 'Search by ID, Roll, or Name...'
               }
-              className="pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg font-mono-tabular w-56 bg-slate-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
+              className="pl-8 pr-3 py-1.5 text-xs border border-[#d9af00] rounded-lg font-mono-tabular w-56 bg-white focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-700/30 focus:border-emerald-700"
             />
           </div>
           <button
@@ -921,19 +921,21 @@ export function DailyCheckView() {
           </button>
 
           {searchError && (
-            <span className="text-xs font-medium text-rose-600">{searchError}</span>
+            <span className="text-xs font-semibold text-rose-800 bg-white/85 px-2 py-0.5 rounded">
+              {searchError}
+            </span>
           )}
         </form>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 border border-slate-200 rounded-lg bg-slate-50/70">
-            <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 border border-[#d9af00] rounded-lg bg-white">
+            <Calendar className="w-3.5 h-3.5 text-slate-600 shrink-0" />
             <input
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
               aria-label={t.common.date}
-              className="text-xs font-mono-tabular font-medium text-slate-700 bg-transparent focus:outline-none"
+              className="text-xs font-mono-tabular font-medium text-slate-800 bg-transparent focus:outline-none"
             />
           </div>
 
@@ -991,11 +993,6 @@ export function DailyCheckView() {
               <h1 className="text-2xl font-bold tracking-tight text-slate-900">
                 {lang === 'bn' ? 'দৈনিক পরিদর্শন রিপোর্ট' : 'Daily Report'}
               </h1>
-              <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-white border border-slate-200 text-xs font-medium text-slate-600">
-                {lang === 'bn'
-                  ? 'ইউনিফর্ম ও পরিচ্ছন্নতা যাচাই'
-                  : 'Inspection & Uniform Check'}
-              </span>
             </div>
 
             <div className="flex items-center gap-2 text-xs font-mono-tabular text-slate-500">
@@ -1228,7 +1225,7 @@ export function DailyCheckView() {
           <div className="no-print relative flex items-center justify-center gap-4 pt-1">
             <button
               type="submit"
-              className="w-full sm:w-auto min-w-[260px] py-2.5 px-10 rounded-xl bg-[#163983] hover:bg-[#112d69] text-white font-semibold text-sm shadow-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+              className="w-full sm:w-auto sm:min-w-[260px] py-2.5 px-6 sm:px-10 rounded-xl bg-[#163983] hover:bg-[#112d69] text-white font-semibold text-sm shadow-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
             >
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>{lang === 'bn' ? 'সাবমিট' : 'Submit'}</span>

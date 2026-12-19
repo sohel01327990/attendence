@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { signInWithPopup } from 'firebase/auth';
 import { PrintPreviewModal } from '../components/PrintPreviewModal';
+import { getFirstAllowedTab, userHasTabAccess } from '../constants/permissions';
 import { getT, type TranslationKeys } from '../i18n/translations';
 import { auth, googleProvider } from '../services/firebase';
 import { attemptNativePrint, type PrintJobOptions } from '../services/printService';
@@ -9,6 +10,7 @@ import {
   fsClearAttendance,
   fsClearFineAdjustments,
   fsDeleteAccount,
+  fsDeleteLeaveApplication,
   fsDeleteStudentCascade,
   fsResetEverything,
   fsRestoreFullBackup,
@@ -26,6 +28,7 @@ import {
 import {
   addAccount,
   applyBackupPayload,
+  authenticateStudentById,
   authenticateUser,
   clearAllAttendance,
   clearAllFineAdjustments,
@@ -33,6 +36,7 @@ import {
   clearSessionUser,
   createFullBackupPayload,
   deleteAccount,
+  deleteLeaveApplication,
   deleteStudent,
   finalizeRemainingAbsent,
   getAccounts,
@@ -52,6 +56,7 @@ import {
   saveSettings,
   saveStudent,
   submitLeaveApplication,
+  updateAccount,
   upsertAdminGmailAccount,
   upsertDailyCheck,
   upsertFineAdjustment,
@@ -93,6 +98,7 @@ interface AppContextValue {
   toggleLang: () => void;
   setActiveTab: (tab: ActiveTab) => void;
   login: (email: string, password: string) => boolean;
+  loginStudentById: (studentId: string) => boolean;
   quickLogin: (role: UserRole) => void;
   logout: () => void;
   createOrUpdateStudent: (
@@ -128,6 +134,7 @@ interface AppContextValue {
     status: LeaveApprovalStatus,
     reviewNote?: string
   ) => void;
+  removeLeaveApplication: (id: string) => void;
   recordFineTransaction: (
     studentId: string,
     addPaidAmount: number,
@@ -137,6 +144,10 @@ interface AppContextValue {
   resetFineLedger: () => void;
   updateSchoolSettings: (next: SchoolSettings) => void;
   createStaffAccount: (acc: Omit<StoredAccount, 'id' | 'createdAt'>) => void;
+  updateStaffAccount: (
+    id: string,
+    patch: Partial<Omit<StoredAccount, 'id' | 'createdAt'>>
+  ) => void;
   removeStaffAccount: (id: string) => void;
   resetAttendanceLogs: () => void;
   resetAllData: () => void;
@@ -167,9 +178,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AppUser | null>(() => getCurrentSessionUser());
   const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
     const initial = getCurrentSessionUser();
-    if (initial?.role === 'student') return 'portal';
-    if (initial?.role === 'teacher') return 'scanner';
-    return 'dashboard';
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const wantScanner =
+        params.get('view') === 'scanner' || params.get('kiosk') === 'scanner';
+      if (wantScanner && initial && userHasTabAccess(initial, 'scanner')) {
+        return 'scanner';
+      }
+    }
+    return getFirstAllowedTab(initial);
   });
   const [students, setStudents] = useState<Student[]>(() => getStudents());
   const [activePrintJob, setActivePrintJob] = useState<PrintJobOptions | null>(null);
@@ -220,10 +237,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [lang]);
 
   useEffect(() => {
-    if (user?.role === 'student' && activeTab !== 'portal' && activeTab !== 'leave') {
-      setActiveTab('portal');
-    } else if (user?.role === 'teacher' && (activeTab === 'settings' || activeTab === 'portal')) {
-      setActiveTab('scanner');
+    if (!user) return;
+    if (!userHasTabAccess(user, activeTab)) {
+      setActiveTab(getFirstAllowedTab(user));
     }
   }, [user, activeTab]);
 
@@ -243,28 +259,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const found = authenticateUser(email, password);
     if (!found) return false;
     setUser(found);
-    setActiveTab(
-      found.role === 'student'
-        ? 'portal'
-        : found.role === 'teacher'
-          ? 'scanner'
-          : 'dashboard'
-    );
+    setActiveTab(getFirstAllowedTab(found));
+    return true;
+  }, []);
+
+  const loginStudentById = useCallback((studentId: string): boolean => {
+    const found = authenticateStudentById(studentId);
+    if (!found) return false;
+    setUser(found);
+    setActiveTab(getFirstAllowedTab(found));
     return true;
   }, []);
 
   const quickLogin = useCallback((role: UserRole) => {
+    if (role === 'student') {
+      const allStudents = getStudents();
+      const firstActive = allStudents.find((s) => s.active);
+      if (firstActive) {
+        const foundStu = authenticateStudentById(firstActive.studentId);
+        if (foundStu) {
+          setUser(foundStu);
+          setActiveTab(getFirstAllowedTab(foundStu));
+          return;
+        }
+      }
+    }
     const allAccounts = getAccounts();
     const targetAccount =
-      allAccounts.find((a) => a.role === role) ??
-      allAccounts[0];
+      allAccounts.find((a) => a.role === role) ?? allAccounts[0];
     if (!targetAccount) return;
     const found = authenticateUser(targetAccount.email, targetAccount.password);
     if (found) {
       setUser(found);
-      setActiveTab(
-        role === 'student' ? 'portal' : role === 'teacher' ? 'scanner' : 'dashboard'
-      );
+      setActiveTab(getFirstAllowedTab(found));
     }
   }, []);
 
@@ -423,6 +450,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [user?.name, handleDbWriteError]
   );
 
+  const removeLeaveApplication = useCallback(
+    (id: string) => {
+      const next = deleteLeaveApplication(id);
+      setLeaveApplications(next);
+      void fsDeleteLeaveApplication(id).catch(handleDbWriteError);
+    },
+    [handleDbWriteError]
+  );
+
   const recordFineTransaction = useCallback(
     (
       studentId: string,
@@ -464,6 +500,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       void fsSaveAccount(created).catch(handleDbWriteError);
     },
     [handleDbWriteError]
+  );
+
+  const updateStaffAccount = useCallback(
+    (id: string, patch: Partial<Omit<StoredAccount, 'id' | 'createdAt'>>) => {
+      const updated = updateAccount(id, patch);
+      setAccounts(getAccounts());
+      void fsSaveAccount(updated).catch(handleDbWriteError);
+      if (user?.id === updated.id) {
+        const nextSession: AppUser = {
+          id: updated.id,
+          name: updated.name,
+          email: updated.email,
+          role: updated.role,
+          studentId: updated.studentId,
+          permissions: updated.permissions,
+          createdAt: updated.createdAt,
+        };
+        localStorage.setItem('ssa_session_v1', JSON.stringify(nextSession));
+        setUser(nextSession);
+      }
+    },
+    [handleDbWriteError, user?.id]
   );
 
   const removeStaffAccount = useCallback(
@@ -612,6 +670,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       toggleLang,
       setActiveTab,
       login,
+      loginStudentById,
       quickLogin,
       logout,
       createOrUpdateStudent,
@@ -625,10 +684,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       markVisibleAllChecked,
       createLeaveApplication,
       updateLeaveStatus,
+      removeLeaveApplication,
       recordFineTransaction,
       resetFineLedger,
       updateSchoolSettings,
       createStaffAccount,
+      updateStaffAccount,
       removeStaffAccount,
       resetAttendanceLogs,
       resetAllData,
@@ -656,6 +717,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setLang,
       toggleLang,
       login,
+      loginStudentById,
       quickLogin,
       logout,
       createOrUpdateStudent,
@@ -669,10 +731,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       markVisibleAllChecked,
       createLeaveApplication,
       updateLeaveStatus,
+      removeLeaveApplication,
       recordFineTransaction,
       resetFineLedger,
       updateSchoolSettings,
       createStaffAccount,
+      updateStaffAccount,
       removeStaffAccount,
       resetAttendanceLogs,
       resetAllData,

@@ -240,7 +240,6 @@ export function FineTakaView() {
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
             {t.fine.title}
           </h1>
-          <p className="text-sm text-slate-500 mt-0.5">{t.fine.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -564,7 +563,7 @@ export function FineTakaView() {
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 text-center bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-center bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs">
               <div>
                 <div className="text-slate-500">{t.fine.grossFineCol}</div>
                 <div className="font-bold font-mono-tabular text-slate-900 mt-0.5">

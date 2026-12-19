@@ -323,7 +323,6 @@ export function StudentsView() {
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
             {t.students.title}
           </h1>
-          <p className="text-sm text-slate-500 mt-0.5">{t.students.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
