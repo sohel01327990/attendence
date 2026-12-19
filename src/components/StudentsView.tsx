@@ -1,9 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  BookOpen,
   CreditCard,
   Download,
+  FileCode2,
+  FileDown,
+  Loader2,
+  MessageCircle,
   Pencil,
   Plus,
   Printer,
@@ -16,10 +19,22 @@ import {
   getEffectiveCatalog,
 } from '../constants/classes';
 import { useApp } from '../contexts/AppContext';
+import {
+  buildWhatsAppUrl,
+  getStudentWhatsAppNumber,
+} from '../services/whatsappService';
 import type { Student } from '../types/attendance';
 import { StudentAvatar } from './StudentAvatar';
 import { StudentFormModal } from './StudentFormModal';
-import { downloadIdCardPng, StudentIdCard } from './StudentIdCard';
+import {
+  CARDS_PER_A4_PAGE,
+  chunkStudentsForA4,
+  downloadA4SheetPsd,
+  downloadIdCardPng,
+  downloadIdCardsA4Pdf,
+  downloadSingleIdCardPsd,
+  StudentIdCard,
+} from './StudentIdCard';
 
 export function StudentsView() {
   const { t, lang, user, students, settings, removeStudent, requestPrint } = useApp();
@@ -34,8 +49,8 @@ export function StudentsView() {
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [previewStudent, setPreviewStudent] = useState<Student | null>(null);
   const [bulkPrintMode, setBulkPrintMode] = useState(false);
-  const [showGuide, setShowGuide] = useState(true);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [exportBusy, setExportBusy] = useState<string | null>(null);
 
   const isAdmin = user?.role === 'admin';
 
@@ -97,9 +112,55 @@ export function StudentsView() {
   };
 
   if (bulkPrintMode) {
+    const a4Pages = chunkStudentsForA4(filteredStudents, CARDS_PER_A4_PAGE);
+    const schoolDisplayName =
+      lang === 'bn' ? settings.schoolNameBn || settings.schoolName : settings.schoolName;
+    const sheetBaseName = `ID_Cards_A4_${classFilter === 'ALL' ? 'All_Classes' : classFilter}`;
+
+    const handleDownloadAllPdf = async () => {
+      setExportBusy('pdf-all');
+      try {
+        await downloadIdCardsA4Pdf(filteredStudents, settings, sheetBaseName);
+      } finally {
+        setExportBusy(null);
+      }
+    };
+
+    const handleDownloadPagePsd = async (pageStudents: Student[], pageNumber: number) => {
+      setExportBusy(`psd-page-${pageNumber}`);
+      try {
+        await downloadA4SheetPsd(
+          pageStudents,
+          settings,
+          pageNumber,
+          a4Pages.length,
+          `${sheetBaseName}_Page`
+        );
+      } finally {
+        setExportBusy(null);
+      }
+    };
+
+    const handleDownloadAllPsd = async () => {
+      setExportBusy('psd-all');
+      try {
+        for (let i = 0; i < a4Pages.length; i++) {
+          await downloadA4SheetPsd(
+            a4Pages[i],
+            settings,
+            i + 1,
+            a4Pages.length,
+            `${sheetBaseName}_Page`
+          );
+        }
+      } finally {
+        setExportBusy(null);
+      }
+    };
+
     return (
       <div ref={bulkPrintRef} className="space-y-6">
-        <div className="no-print flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white border border-slate-200 rounded-xl p-4">
+        <div className="no-print flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-white border border-slate-200 rounded-xl p-4">
           <div>
             <h1 className="text-lg font-bold text-slate-900">
               {t.students.bulkPrintTitle}
@@ -109,45 +170,145 @@ export function StudentsView() {
               <span className="font-semibold text-slate-800">
                 {classFilter === 'ALL' ? t.common.allClasses : classFilter}
               </span>{' '}
-              ({filteredStudents.length})
+              ({filteredStudents.length}) ·{' '}
+              <span className="font-semibold text-emerald-800">
+                {lang === 'bn'
+                  ? `প্রতি A4 পেজে ৩টি কার্ড · মোট ${a4Pages.length} পেজ`
+                  : `3 cards per A4 page · ${a4Pages.length} page(s)`}
+              </span>
             </p>
           </div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setBulkPrintMode(false)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>{t.students.backToDirectory}</span>
             </button>
+
+            <button
+              type="button"
+              disabled={exportBusy !== null || filteredStudents.length === 0}
+              onClick={handleDownloadAllPdf}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-800 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+            >
+              {exportBusy === 'pdf-all' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <FileDown className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {lang === 'bn' ? 'PDF ডাউনলোড (A4)' : 'Download PDF (A4)'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={exportBusy !== null || filteredStudents.length === 0}
+              onClick={handleDownloadAllPsd}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-xs font-semibold text-sky-800 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+            >
+              {exportBusy === 'psd-all' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <FileCode2 className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {a4Pages.length > 1
+                  ? lang === 'bn'
+                    ? `PSD ডাউনলোড (${a4Pages.length} পেজ)`
+                    : `Download PSD (${a4Pages.length} Pages)`
+                  : lang === 'bn'
+                    ? 'PSD ডাউনলোড (A4)'
+                    : 'Download PSD (A4)'}
+              </span>
+            </button>
+
             <button
               type="button"
               onClick={() =>
                 requestPrint({
                   title: `${t.students.bulkPrintTitle} (${classFilter === 'ALL' ? t.common.allClasses : classFilter})`,
-                  fileName: `student_id_cards_${classFilter}`,
+                  fileName: sheetBaseName,
                   element: bulkPrintRef.current,
                   orientation: 'portrait',
                 })
               }
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>{t.common.print}</span>
+              <span>{lang === 'bn' ? 'A4 প্রিন্ট করুন' : 'Print A4 Sheets'}</span>
             </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-8 justify-items-center">
-          {filteredStudents.map((stu) => (
-            <StudentIdCard
-              key={stu.id}
-              student={stu}
-              settings={settings}
-              lang={lang}
-            />
-          ))}
+        {/* Exact A4 Pages (3 ID Cards per A4 paper, 54×86mm CR80) */}
+        <div className="space-y-8 overflow-x-auto pb-4">
+          {a4Pages.map((pageStudents, pageIdx) => {
+            const pageNum = pageIdx + 1;
+            const isPsdBusy = exportBusy === `psd-page-${pageNum}`;
+            return (
+              <div key={pageNum} className="flex flex-col items-center gap-2">
+                {a4Pages.length > 1 && (
+                  <div className="no-print w-full max-w-[210mm] flex items-center justify-between px-1">
+                    <span className="text-xs font-semibold text-slate-600">
+                      {lang === 'bn'
+                        ? `A4 পেজ ${pageNum} / ${a4Pages.length} (${pageStudents.length}টি আইডি কার্ড)`
+                        : `A4 Page ${pageNum} / ${a4Pages.length} (${pageStudents.length} ID cards)`}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={exportBusy !== null}
+                      onClick={() => handleDownloadPagePsd(pageStudents, pageNum)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[11px] font-semibold text-sky-800 cursor-pointer disabled:opacity-60"
+                    >
+                      {isPsdBusy ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <FileCode2 className="w-3 h-3" />
+                      )}
+                      <span>
+                        {lang === 'bn' ? `পেজ ${pageNum} PSD` : `Page ${pageNum} PSD`}
+                      </span>
+                    </button>
+                  </div>
+                )}
+
+                <div
+                  className="a4-id-sheet print-exact relative bg-white border border-slate-300 shadow-md rounded-sm flex flex-col justify-between items-center shrink-0"
+                  style={{ width: '210mm', minHeight: '297mm', padding: '6mm 10mm' }}
+                >
+                  {/* Subtle Page Header */}
+                  <div className="w-full flex items-center justify-between text-[7.5px] font-medium text-slate-500 pb-0.5">
+                    <span className="truncate max-w-[120mm]">{schoolDisplayName}</span>
+                    <span className="font-mono-tabular whitespace-nowrap">
+                      A4 • Page {pageNum}/{a4Pages.length} • 3 Cards / Page (54×86mm)
+                    </span>
+                  </div>
+
+                  {/* 3 Cards vertically centered */}
+                  <div
+                    className="flex-1 flex flex-col items-center justify-center w-full"
+                    style={{ gap: '2.5mm' }}
+                  >
+                    {pageStudents.map((stu) => (
+                      <StudentIdCard
+                        key={stu.id}
+                        student={stu}
+                        settings={settings}
+                        lang={lang}
+                        printSize="cr80"
+                      />
+                    ))}
+                  </div>
+
+                  <div className="h-[1mm]" />
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     );
@@ -166,18 +327,6 @@ export function StudentsView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => setShowGuide((v) => !v)}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border text-xs font-semibold cursor-pointer whitespace-nowrap ${
-              showGuide
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
-            }`}
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>{t.students.guideToggle}</span>
-          </button>
           {filteredStudents.length > 0 && (
             <button
               type="button"
@@ -203,59 +352,6 @@ export function StudentsView() {
           )}
         </div>
       </div>
-
-      {/* Step-by-Step Guide Panel */}
-      {showGuide && (
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">
-                {t.students.guideTitle}
-              </h2>
-              {!isAdmin && (
-                <p className="text-xs text-amber-700 mt-1">
-                  {t.students.teacherAddNote}
-                </p>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowGuide(false)}
-              aria-label={t.common.close}
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-1.5">
-              <div className="text-xs font-bold text-emerald-800">
-                {t.students.guideStep1Title}
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                {t.students.guideStep1Desc}
-              </p>
-            </div>
-            <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-1.5">
-              <div className="text-xs font-bold text-emerald-800">
-                {t.students.guideStep2Title}
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                {t.students.guideStep2Desc}
-              </p>
-            </div>
-            <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-1.5">
-              <div className="text-xs font-bold text-emerald-800">
-                {t.students.guideStep3Title}
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                {t.students.guideStep3Desc}
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Filters Toolbar */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
@@ -307,7 +403,7 @@ export function StudentsView() {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                <tr className="border-b border-[#46a8bf] bg-[#5bbed5] text-xs font-semibold text-slate-900 print-exact">
                   <th className="py-3 px-4">{t.common.studentId}</th>
                   <th className="py-3 px-4">{t.students.studentName}</th>
                   <th className="py-3 px-4">{t.common.classLabel}</th>
@@ -349,7 +445,34 @@ export function StudentsView() {
                       {stu.roll}
                     </td>
                     <td className="py-3 px-4 font-mono-tabular text-xs text-slate-600 whitespace-nowrap">
-                      {stu.guardianPhone}
+                      <div className="flex items-center gap-2">
+                        <div>
+                          <div>{stu.guardianPhone}</div>
+                          {stu.guardianWhatsApp &&
+                            stu.guardianWhatsApp.trim() !== stu.guardianPhone.trim() && (
+                              <div className="text-[11px] text-[#15803d] flex items-center gap-1 mt-0.5">
+                                <MessageCircle className="w-3 h-3 shrink-0" />
+                                <span>{stu.guardianWhatsApp}</span>
+                              </div>
+                            )}
+                        </div>
+                        {(() => {
+                          const waUrl = buildWhatsAppUrl(
+                            getStudentWhatsAppNumber(stu)
+                          );
+                          return waUrl ? (
+                            <a
+                              href={waUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title={t.common.sendWhatsApp}
+                              className="p-1.5 rounded-lg border border-[#16a34a]/30 bg-[#16a34a]/10 hover:bg-[#16a34a] text-[#15803d] hover:text-white transition-colors shrink-0"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                            </a>
+                          ) : null;
+                        })()}
+                      </div>
                     </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
@@ -457,16 +580,60 @@ export function StudentsView() {
               </p>
             </div>
 
-            <div className="no-print px-5 py-4 border-t border-slate-200 flex items-center justify-end gap-2.5 bg-white">
+            <div className="no-print px-5 py-4 border-t border-slate-200 flex flex-wrap items-center justify-end gap-2 bg-white">
               <button
                 type="button"
                 onClick={() =>
                   downloadIdCardPng(previewStudent, settings, lang)
                 }
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5 text-emerald-700" />
-                <span>{t.common.download}</span>
+                <span>PNG</span>
+              </button>
+              <button
+                type="button"
+                disabled={exportBusy !== null}
+                onClick={async () => {
+                  setExportBusy('single-pdf');
+                  try {
+                    await downloadIdCardsA4Pdf(
+                      [previewStudent],
+                      settings,
+                      `${previewStudent.studentId}_ID_Card_A4`
+                    );
+                  } finally {
+                    setExportBusy(null);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-800 cursor-pointer disabled:opacity-60"
+              >
+                {exportBusy === 'single-pdf' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <FileDown className="w-3.5 h-3.5" />
+                )}
+                <span>{lang === 'bn' ? 'PDF (A4)' : 'PDF (A4)'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={exportBusy !== null}
+                onClick={async () => {
+                  setExportBusy('single-psd');
+                  try {
+                    await downloadSingleIdCardPsd(previewStudent, settings);
+                  } finally {
+                    setExportBusy(null);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-xs font-semibold text-sky-800 cursor-pointer disabled:opacity-60"
+              >
+                {exportBusy === 'single-psd' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <FileCode2 className="w-3.5 h-3.5" />
+                )}
+                <span>PSD</span>
               </button>
               <button
                 type="button"

@@ -24,6 +24,7 @@ export interface Student {
   className: string;
   section: string;
   guardianPhone: string;
+  guardianWhatsApp?: string;
   dob?: string;
   bloodGroup?: string;
   photoUrl: string;

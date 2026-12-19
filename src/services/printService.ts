@@ -147,6 +147,8 @@ export function buildPrintableHtmlDocument(
 
   const orientation: PrintOrientation = options.orientation ?? 'portrait';
   const cloned = clonePrintableNode(target);
+  const isA4IdSheet = Boolean(cloned.querySelector('.a4-id-sheet'));
+  const pageMargin = isA4IdSheet ? '5mm' : '10mm';
   const inlineCss = collectDocumentStyles();
   const fontLinks = collectFontLinks();
   const safeTitle = escapeHtml(options.title || 'Print Report');
@@ -187,7 +189,7 @@ export function buildPrintableHtmlDocument(
   <style>
     @page {
       size: ${orientation};
-      margin: 10mm;
+      margin: ${pageMargin};
     }
     html, body {
       background: #ffffff !important;

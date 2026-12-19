@@ -506,7 +506,7 @@ export function FinalReportView() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-200 bg-white text-xs font-semibold text-slate-600">
+                    <tr className="border-b border-[#46a8bf] bg-[#5bbed5] text-xs font-semibold text-slate-900 print-exact">
                       <th className="py-3 px-4 whitespace-nowrap">
                         {t.reports.serialNo}
                       </th>

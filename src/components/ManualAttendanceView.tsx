@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clock,
   FileCheck2,
+  MessageCircle,
   Search,
   UserX,
   XCircle,
@@ -14,6 +15,7 @@ import {
   getEffectiveCatalog,
 } from '../constants/classes';
 import { useApp } from '../contexts/AppContext';
+import { buildAttendanceWhatsAppUrl } from '../services/whatsappService';
 import type { AttendanceStatus } from '../types/attendance';
 import { checkIsHoliday, getTodayDateStr } from '../utils/dateUtils';
 import { StudentAvatar } from './StudentAvatar';
@@ -21,6 +23,7 @@ import { StudentAvatar } from './StudentAvatar';
 export function ManualAttendanceView() {
   const {
     t,
+    lang,
     students,
     attendance,
     settings,
@@ -360,6 +363,33 @@ export function ManualAttendanceView() {
                         </button>
                       );
                     })}
+                    {rec && (() => {
+                      const waUrl = buildAttendanceWhatsAppUrl(
+                        stu,
+                        rec,
+                        settings,
+                        lang
+                      );
+                      return waUrl ? (
+                        <a
+                          href={waUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={t.common.sendWhatsApp}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#16a34a]/30 bg-[#16a34a]/10 hover:bg-[#16a34a] text-[#15803d] hover:text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">WhatsApp</span>
+                        </a>
+                      ) : (
+                        <span
+                          title={t.common.noWhatsAppNumber}
+                          className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-300 text-xs whitespace-nowrap"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                        </span>
+                      );
+                    })()}
                   </div>
                 </div>
               );

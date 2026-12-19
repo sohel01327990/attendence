@@ -10,6 +10,7 @@ import {
   Copy,
   ImageUp,
   Maximize2,
+  MessageCircle,
   Minimize2,
   QrCode,
   RefreshCw,
@@ -29,6 +30,7 @@ import {
   type StudentFaceDescriptor,
 } from '../services/faceRecognitionService';
 import type { QRScanResult } from '../services/storageService';
+import { buildAttendanceWhatsAppUrl } from '../services/whatsappService';
 import type { Student } from '../types/attendance';
 import { playSuccessBeep, playWarningBeep, speakStudentEntry } from '../utils/audio';
 import { getTodayDateStr } from '../utils/dateUtils';
@@ -1167,7 +1169,27 @@ export function LiveScannerView() {
                           </span>
                         </div>
 
-                        <div className="mt-4 bg-slate-100 rounded-lg px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-slate-700">
+                        {(() => {
+                          const waUrl = buildAttendanceWhatsAppUrl(
+                            scanOverlay.student,
+                            scanOverlay.record,
+                            settings,
+                            lang
+                          );
+                          return waUrl ? (
+                            <a
+                              href={waUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mt-3 w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-semibold transition-colors"
+                            >
+                              <MessageCircle className="w-4 h-4" />
+                              <span>{t.common.sendWhatsApp}</span>
+                            </a>
+                          ) : null;
+                        })()}
+
+                        <div className="mt-3 bg-slate-100 rounded-lg px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-slate-700">
                           <span className="font-mono-tabular">{countdownLabel}</span>
                           <span className="inline-flex items-center gap-1 text-emerald-700 font-mono-tabular">
                             {countdown}s
@@ -1338,11 +1360,32 @@ export function LiveScannerView() {
                         </div>
                       </div>
                     </div>
-                    <div className="flex flex-col items-end gap-1 shrink-0">
-                      <StatusBadge status={rec.status} compact />
-                      <span className="text-[11px] text-slate-400 font-mono-tabular">
-                        {rec.scanTime} · {rec.method}
-                      </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-col items-end gap-1">
+                        <StatusBadge status={rec.status} compact />
+                        <span className="text-[11px] text-slate-400 font-mono-tabular">
+                          {rec.scanTime} · {rec.method}
+                        </span>
+                      </div>
+                      {(() => {
+                        const waUrl = buildAttendanceWhatsAppUrl(
+                          stu,
+                          rec,
+                          settings,
+                          lang
+                        );
+                        return waUrl ? (
+                          <a
+                            href={waUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title={t.common.sendWhatsApp}
+                            className="p-2 rounded-lg border border-[#16a34a]/30 bg-[#16a34a]/10 hover:bg-[#16a34a] text-[#15803d] hover:text-white transition-colors"
+                          >
+                            <MessageCircle className="w-4 h-4" />
+                          </a>
+                        ) : null;
+                      })()}
                     </div>
                   </div>
                 );

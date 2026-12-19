@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
-import { Clock, Download, Printer } from 'lucide-react';
+import { Clock, Download, MessageCircle, Printer } from 'lucide-react';
 import { SCHOOL_CREST_URL } from '../constants/assets';
 import {
   formatClassDisplay,
   getEffectiveCatalog,
 } from '../constants/classes';
 import { useApp } from '../contexts/AppContext';
+import { buildAttendanceWhatsAppUrl } from '../services/whatsappService';
 import type { AttendanceStatus, ClassGroupConfig } from '../types/attendance';
 import {
   calculateStudentAttendanceStats,
@@ -55,6 +56,10 @@ export function ReportsView() {
   const effectiveCatalog = useMemo(
     () => getEffectiveCatalog(settings.classCatalog),
     [settings.classCatalog]
+  );
+  const studentMap = useMemo(
+    () => new Map(students.map((s) => [s.studentId, s])),
+    [students]
   );
 
   const classes = useMemo(() => {
@@ -602,37 +607,37 @@ export function ReportsView() {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
-                    <th className="py-2.5 px-3 sticky left-0 z-10 bg-slate-50 border-r border-slate-200 min-w-[180px] whitespace-nowrap">
+                  <tr className="border-b border-[#46a8bf] bg-[#5bbed5] text-[11px] font-semibold text-slate-900 print-exact">
+                    <th className="py-2.5 px-3 sticky left-0 z-10 bg-[#5bbed5] border-r border-[#46a8bf]/60 min-w-[180px] whitespace-nowrap">
                       {t.students.studentName}
                     </th>
                     {monthDays.map((day) => (
                       <th
                         key={day.dateStr}
                         title={day.isHoliday ? day.holidayReason : day.dateStr}
-                        className={`py-2.5 px-1.5 text-center font-mono-tabular border-r border-slate-100 min-w-[28px] ${
-                          day.isHoliday ? 'bg-slate-200/70 text-slate-500' : ''
+                        className={`py-2.5 px-1.5 text-center font-mono-tabular border-r border-[#46a8bf]/30 min-w-[28px] ${
+                          day.isHoliday ? 'bg-[#46a8bf] text-slate-900' : ''
                         }`}
                       >
                         {day.dayLabel}
                       </th>
                     ))}
-                    <th className="py-2.5 px-2.5 text-right border-l border-slate-200 text-emerald-700 whitespace-nowrap">
+                    <th className="py-2.5 px-2.5 text-right border-l border-[#46a8bf]/60 text-slate-900 font-bold whitespace-nowrap">
                       P
                     </th>
-                    <th className="py-2.5 px-2.5 text-right text-amber-700 whitespace-nowrap">
+                    <th className="py-2.5 px-2.5 text-right text-slate-900 font-bold whitespace-nowrap">
                       L
                     </th>
-                    <th className="py-2.5 px-2.5 text-right text-red-700 whitespace-nowrap">
+                    <th className="py-2.5 px-2.5 text-right text-slate-900 font-bold whitespace-nowrap">
                       Ab
                     </th>
-                    <th className="py-2.5 px-2.5 text-right text-sky-700 whitespace-nowrap">
+                    <th className="py-2.5 px-2.5 text-right text-slate-900 font-bold whitespace-nowrap">
                       AL
                     </th>
-                    <th className="py-2.5 px-2.5 text-right text-amber-700 whitespace-nowrap">
+                    <th className="py-2.5 px-2.5 text-right text-slate-900 font-bold whitespace-nowrap">
                       3L=Ab
                     </th>
-                    <th className="py-2.5 px-2.5 text-right text-slate-900 whitespace-nowrap">
+                    <th className="py-2.5 px-2.5 text-right text-slate-900 font-bold whitespace-nowrap">
                       %
                     </th>
                   </tr>
@@ -724,7 +729,7 @@ export function ReportsView() {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                  <tr className="border-b border-[#46a8bf] bg-[#5bbed5] text-xs font-semibold text-slate-900 print-exact">
                     <th className="py-3 px-4">{t.common.date}</th>
                     <th className="py-3 px-4">{t.common.studentId}</th>
                     <th className="py-3 px-4">{t.students.studentName}</th>
@@ -732,10 +737,20 @@ export function ReportsView() {
                     <th className="py-3 px-4">{t.common.status}</th>
                     <th className="py-3 px-4">{t.common.time}</th>
                     <th className="py-3 px-4">{t.common.method}</th>
+                    <th className="no-print py-3 px-4 text-right whitespace-nowrap">
+                      WhatsApp
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 text-sm">
-                  {filteredLogs.map((r) => (
+                  {filteredLogs.map((r) => {
+                    const waUrl = buildAttendanceWhatsAppUrl(
+                      studentMap.get(r.studentId),
+                      r,
+                      settings,
+                      lang
+                    );
+                    return (
                     <tr key={r.id} className="hover:bg-slate-50/70">
                       <td className="py-3 px-4 font-mono-tabular text-xs text-slate-700 whitespace-nowrap">
                         {r.date}
@@ -759,8 +774,25 @@ export function ReportsView() {
                       <td className="py-3 px-4 text-xs text-slate-500 whitespace-nowrap">
                         {r.method}
                       </td>
+                      <td className="no-print py-3 px-4 text-right whitespace-nowrap">
+                        {waUrl ? (
+                          <a
+                            href={waUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title={t.common.sendWhatsApp}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#16a34a]/30 bg-[#16a34a]/10 hover:bg-[#16a34a] text-[#15803d] hover:text-white text-xs font-semibold transition-colors"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>{t.common.sendWhatsApp}</span>
+                          </a>
+                        ) : (
+                          <span className="text-xs text-slate-300">—</span>
+                        )}
+                      </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -773,7 +805,7 @@ export function ReportsView() {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                <tr className="border-b border-[#46a8bf] bg-[#5bbed5] text-xs font-semibold text-slate-900 print-exact">
                   <th className="py-3 px-4">{t.common.studentId}</th>
                   <th className="py-3 px-4">{t.students.studentName}</th>
                   <th className="py-3 px-4">{t.common.classLabel}</th>

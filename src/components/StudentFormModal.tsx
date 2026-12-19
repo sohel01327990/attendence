@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { CreditCard, RefreshCw, Upload, X } from 'lucide-react';
+import { CreditCard, MessageCircle, RefreshCw, Upload, X } from 'lucide-react';
 import { getEffectiveCatalog, getSectionsForClass } from '../constants/classes';
 import { useApp } from '../contexts/AppContext';
 import type { Student } from '../types/attendance';
@@ -69,6 +69,9 @@ export function StudentFormModal({
   const [guardianPhone, setGuardianPhone] = useState(
     initialStudent?.guardianPhone ?? ''
   );
+  const [guardianWhatsApp, setGuardianWhatsApp] = useState(
+    initialStudent?.guardianWhatsApp ?? ''
+  );
   const [dob, setDob] = useState(initialStudent?.dob ?? '');
   const [bloodGroup, setBloodGroup] = useState(initialStudent?.bloodGroup ?? '');
   const [photoUrl, setPhotoUrl] = useState(initialStudent?.photoUrl ?? '');
@@ -125,6 +128,7 @@ export function StudentFormModal({
           className: className.trim(),
           section: section.trim(),
           guardianPhone: guardianPhone.trim(),
+          guardianWhatsApp: guardianWhatsApp.trim() || undefined,
           dob: dob.trim() || undefined,
           bloodGroup: bloodGroup.trim() || undefined,
           photoUrl: photoUrl.trim(),
@@ -304,6 +308,23 @@ export function StudentFormModal({
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg font-mono-tabular focus:outline-none focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600"
                 placeholder="+880 1711-000000"
               />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="flex items-center gap-1.5 text-xs font-medium text-slate-700 mb-1">
+                <MessageCircle className="w-3.5 h-3.5 text-[#16a34a]" />
+                <span>{t.common.guardianWhatsApp}</span>
+              </label>
+              <input
+                type="tel"
+                value={guardianWhatsApp}
+                onChange={(e) => setGuardianWhatsApp(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#16a34a]/20 focus:border-[#16a34a]"
+                placeholder="+880 1711-000000"
+              />
+              <p className="text-[11px] text-slate-500 mt-1">
+                {t.common.guardianWhatsAppHint}
+              </p>
             </div>
 
             <div>

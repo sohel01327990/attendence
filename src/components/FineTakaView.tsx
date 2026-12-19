@@ -425,7 +425,7 @@ export function FineTakaView() {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700">
+                <tr className="border-b border-[#46a8bf] bg-[#5bbed5] text-xs font-semibold text-slate-900 print-exact">
                   <th className="py-3 px-4 whitespace-nowrap">{t.common.rollLabel}</th>
                   <th className="py-3 px-4 whitespace-nowrap">{t.students.studentName}</th>
                   <th className="py-3 px-3 text-right whitespace-nowrap">

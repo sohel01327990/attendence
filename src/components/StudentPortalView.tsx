@@ -6,8 +6,11 @@ import {
   CheckSquare,
   Clock,
   Download,
+  FileCode2,
   FileCheck2,
+  FileDown,
   FilePlus2,
+  Loader2,
   Printer,
   XCircle,
 } from 'lucide-react';
@@ -18,7 +21,12 @@ import type { AttendanceStatus } from '../types/attendance';
 import { calculateStudentAttendanceStats } from '../utils/attendanceMath';
 import { StatusBadge } from './StatusBadge';
 import { StudentAvatar } from './StudentAvatar';
-import { downloadIdCardPng, StudentIdCard } from './StudentIdCard';
+import {
+  downloadIdCardPng,
+  downloadIdCardsA4Pdf,
+  downloadSingleIdCardPsd,
+  StudentIdCard,
+} from './StudentIdCard';
 
 export function StudentPortalView() {
   const {
@@ -37,6 +45,7 @@ export function StudentPortalView() {
 
   const [monthFilter, setMonthFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | AttendanceStatus>('ALL');
+  const [exportBusy, setExportBusy] = useState<null | 'pdf' | 'psd'>(null);
 
   const studentProfile = useMemo(() => {
     if (students.length === 0) return null;
@@ -425,7 +434,7 @@ export function StudentPortalView() {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                  <tr className="border-b border-[#46a8bf] bg-[#5bbed5] text-xs font-semibold text-slate-900 print-exact">
                     <th className="py-3 px-4">{t.common.date}</th>
                     <th className="py-3 px-4">{t.common.status}</th>
                     <th className="py-3 px-4">{t.common.time}</th>
@@ -460,20 +469,64 @@ export function StudentPortalView() {
           ref={idCardPrintRef}
           className="xl:col-span-7 bg-white border border-slate-200 rounded-xl p-5 flex flex-col items-center space-y-4 print:border-0"
         >
-          <div className="no-print w-full flex items-center justify-between">
+          <div className="no-print w-full flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-slate-900">
               {t.portal.myIdCard}
             </h3>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() =>
                   downloadIdCardPng(studentProfile, settings, lang)
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5 text-emerald-700" />
-                <span>{t.common.download}</span>
+                <span>PNG</span>
+              </button>
+              <button
+                type="button"
+                disabled={exportBusy !== null}
+                onClick={async () => {
+                  setExportBusy('pdf');
+                  try {
+                    await downloadIdCardsA4Pdf(
+                      [studentProfile],
+                      settings,
+                      `${studentProfile.studentId}_ID_Card_A4`
+                    );
+                  } finally {
+                    setExportBusy(null);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-800 cursor-pointer whitespace-nowrap disabled:opacity-60"
+              >
+                {exportBusy === 'pdf' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <FileDown className="w-3.5 h-3.5" />
+                )}
+                <span>PDF</span>
+              </button>
+              <button
+                type="button"
+                disabled={exportBusy !== null}
+                onClick={async () => {
+                  setExportBusy('psd');
+                  try {
+                    await downloadSingleIdCardPsd(studentProfile, settings);
+                  } finally {
+                    setExportBusy(null);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-xs font-semibold text-sky-800 cursor-pointer whitespace-nowrap disabled:opacity-60"
+              >
+                {exportBusy === 'psd' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <FileCode2 className="w-3.5 h-3.5" />
+                )}
+                <span>PSD</span>
               </button>
               <button
                 type="button"
