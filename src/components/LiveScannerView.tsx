@@ -509,7 +509,7 @@ export function LiveScannerView() {
             // Skip failed frame gracefully
           }
         }
-        await new Promise((res) => window.setTimeout(res, 260));
+        await new Promise((res) => window.setTimeout(res, 60));
       }
     },
     [lang]

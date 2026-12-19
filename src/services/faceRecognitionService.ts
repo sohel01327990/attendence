@@ -3,7 +3,8 @@ import type { Student } from '../types/attendance';
 
 export interface StudentFaceDescriptor {
   student: Student;
-  descriptor: Float32Array;
+  /** Primary descriptor + optional horizontally-flipped descriptor for stronger angle matching */
+  descriptors: Float32Array[];
 }
 
 export interface FaceMatchOutcome {
@@ -21,11 +22,37 @@ export interface FaceMatchOutcome {
 }
 
 const FACE_MODELS_URI = '/face-models';
-const FACE_CACHE_KEY = 'ssa_face_descriptors_v1';
-const MATCH_DISTANCE_THRESHOLD = 0.54;
+const FACE_CACHE_KEY = 'ssa_face_descriptors_v2';
+// Tuned for fast, reliable real-world webcam matching across lighting & slight head angles
+const MATCH_DISTANCE_THRESHOLD = 0.56;
+const STRICT_AMBIGUOUS_MARGIN = 0.04;
+
+// Pre-allocated options objects avoid per-frame allocations in the hot camera loop
+const LIVE_DETECTOR_OPTIONS = new faceapi.TinyFaceDetectorOptions({
+  inputSize: 224,
+  scoreThreshold: 0.35,
+});
+
+const STILL_IMAGE_OPTIONS = new faceapi.TinyFaceDetectorOptions({
+  inputSize: 320,
+  scoreThreshold: 0.3,
+});
+
+const ENROLL_HIGH_OPTIONS = new faceapi.TinyFaceDetectorOptions({
+  inputSize: 416,
+  scoreThreshold: 0.28,
+});
+
+const ENROLL_FALLBACK_OPTIONS = new faceapi.TinyFaceDetectorOptions({
+  inputSize: 224,
+  scoreThreshold: 0.22,
+});
 
 let modelsLoadPromise: Promise<void> | null = null;
-const memoryDescriptorCache = new Map<string, { hash: string; descriptor: Float32Array }>();
+const memoryDescriptorCache = new Map<
+  string,
+  { hash: string; descriptors: Float32Array[] }
+>();
 
 function hashPhotoString(str: string): string {
   let h = 2166136261;
@@ -39,18 +66,24 @@ function hashPhotoString(str: string): string {
   return `${len}_${(h >>> 0).toString(36)}`;
 }
 
-function readPersistentFaceCache(): Record<string, { hash: string; descriptor: number[] }> {
+function readPersistentFaceCache(): Record<
+  string,
+  { hash: string; descriptors: number[][] }
+> {
   try {
     const raw = localStorage.getItem(FACE_CACHE_KEY);
     if (!raw) return {};
-    return JSON.parse(raw) as Record<string, { hash: string; descriptor: number[] }>;
+    return JSON.parse(raw) as Record<
+      string,
+      { hash: string; descriptors: number[][] }
+    >;
   } catch {
     return {};
   }
 }
 
 function writePersistentFaceCache(
-  cache: Record<string, { hash: string; descriptor: number[] }>
+  cache: Record<string, { hash: string; descriptors: number[][] }>
 ): void {
   try {
     localStorage.setItem(FACE_CACHE_KEY, JSON.stringify(cache));
@@ -71,6 +104,58 @@ function loadImageForFace(src: string): Promise<HTMLImageElement> {
   });
 }
 
+/** Create a horizontally mirrored canvas of an image for flip-invariant face embeddings */
+function createMirroredCanvas(img: HTMLImageElement): HTMLCanvasElement | null {
+  try {
+    const w = img.naturalWidth || img.width;
+    const h = img.naturalHeight || img.height;
+    if (!w || !h) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.translate(w, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(img, 0, 0, w, h);
+    return canvas;
+  } catch {
+    return null;
+  }
+}
+
+async function detectBestDescriptorForEnrollment(
+  source: HTMLImageElement | HTMLCanvasElement
+): Promise<Float32Array | null> {
+  const attempts = [ENROLL_HIGH_OPTIONS, STILL_IMAGE_OPTIONS, ENROLL_FALLBACK_OPTIONS];
+  for (const opts of attempts) {
+    try {
+      const det = await faceapi
+        .detectSingleFace(source, opts)
+        .withFaceLandmarks()
+        .withFaceDescriptor();
+      if (det?.descriptor) {
+        return det.descriptor;
+      }
+    } catch {
+      // Try next scale
+    }
+  }
+  return null;
+}
+
+/** Warm up WebGL shaders once so the very first real student scan is instant */
+async function warmUpModels(): Promise<void> {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 224;
+    canvas.height = 224;
+    await faceapi.detectAllFaces(canvas, LIVE_DETECTOR_OPTIONS);
+  } catch {
+    // Non-fatal warm-up error
+  }
+}
+
 export async function loadFaceModels(): Promise<void> {
   if (!modelsLoadPromise) {
     modelsLoadPromise = (async () => {
@@ -79,6 +164,7 @@ export async function loadFaceModels(): Promise<void> {
         faceapi.nets.faceLandmark68Net.loadFromUri(FACE_MODELS_URI),
         faceapi.nets.faceRecognitionNet.loadFromUri(FACE_MODELS_URI),
       ]);
+      await warmUpModels();
     })().catch((err) => {
       modelsLoadPromise = null;
       throw err;
@@ -106,7 +192,7 @@ export async function buildStudentFaceIndex(
 
     const memEntry = memoryDescriptorCache.get(stu.studentId);
     if (memEntry && memEntry.hash === photoHash) {
-      results.push({ student: stu, descriptor: memEntry.descriptor });
+      results.push({ student: stu, descriptors: memEntry.descriptors });
       continue;
     }
 
@@ -114,36 +200,43 @@ export async function buildStudentFaceIndex(
     if (
       diskEntry &&
       diskEntry.hash === photoHash &&
-      Array.isArray(diskEntry.descriptor) &&
-      diskEntry.descriptor.length === 128
+      Array.isArray(diskEntry.descriptors) &&
+      diskEntry.descriptors.length > 0 &&
+      diskEntry.descriptors[0].length === 128
     ) {
-      const vec = new Float32Array(diskEntry.descriptor);
-      memoryDescriptorCache.set(stu.studentId, { hash: photoHash, descriptor: vec });
-      results.push({ student: stu, descriptor: vec });
-      continue;
+      const vecs = diskEntry.descriptors
+        .filter((arr) => Array.isArray(arr) && arr.length === 128)
+        .map((arr) => new Float32Array(arr));
+      if (vecs.length > 0) {
+        memoryDescriptorCache.set(stu.studentId, { hash: photoHash, descriptors: vecs });
+        results.push({ student: stu, descriptors: vecs });
+        continue;
+      }
     }
 
     try {
       const img = await loadImageForFace(stu.photoUrl);
-      const detection = await faceapi
-        .detectSingleFace(
-          img,
-          new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.4 })
-        )
-        .withFaceLandmarks()
-        .withFaceDescriptor();
+      const primary = await detectBestDescriptorForEnrollment(img);
+      if (primary) {
+        const descriptors: Float32Array[] = [primary];
+        const mirroredCanvas = createMirroredCanvas(img);
+        if (mirroredCanvas) {
+          const flipped = await detectBestDescriptorForEnrollment(mirroredCanvas);
+          if (flipped) {
+            descriptors.push(flipped);
+          }
+        }
 
-      if (detection?.descriptor) {
         memoryDescriptorCache.set(stu.studentId, {
           hash: photoHash,
-          descriptor: detection.descriptor,
+          descriptors,
         });
         diskCache[stu.studentId] = {
           hash: photoHash,
-          descriptor: Array.from(detection.descriptor),
+          descriptors: descriptors.map((d) => Array.from(d)),
         };
         diskChanged = true;
-        results.push({ student: stu, descriptor: detection.descriptor });
+        results.push({ student: stu, descriptors });
       }
     } catch {
       // Skip photos that fail to load or contain no detectable face
@@ -159,40 +252,68 @@ export async function buildStudentFaceIndex(
 
 export async function detectFaceAndMatch(
   source: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement,
-  index: StudentFaceDescriptor[]
+  index: StudentFaceDescriptor[],
+  isStillImage = false
 ): Promise<FaceMatchOutcome | null> {
   await loadFaceModels();
 
-  const detection = await faceapi
-    .detectSingleFace(
-      source,
-      new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 })
-    )
+  const opts = isStillImage ? STILL_IMAGE_OPTIONS : LIVE_DETECTOR_OPTIONS;
+
+  // Detect all faces and pick the largest (closest foreground person) so bystanders don't steal focus
+  const detections = await faceapi
+    .detectAllFaces(source, opts)
     .withFaceLandmarks()
-    .withFaceDescriptor();
+    .withFaceDescriptors();
 
-  if (!detection) return null;
+  if (!detections || detections.length === 0) return null;
 
-  const box = detection.detection.box;
-  let bestStudent: Student | null = null;
-  let bestDistance = Infinity;
-
-  for (const entry of index) {
-    const dist = faceapi.euclideanDistance(detection.descriptor, entry.descriptor);
-    if (dist < bestDistance) {
-      bestDistance = dist;
-      bestStudent = entry.student;
+  let primary = detections[0];
+  let maxArea = primary.detection.box.width * primary.detection.box.height;
+  for (let i = 1; i < detections.length; i++) {
+    const area = detections[i].detection.box.width * detections[i].detection.box.height;
+    if (area > maxArea) {
+      maxArea = area;
+      primary = detections[i];
     }
   }
 
+  const box = primary.detection.box;
+  let bestStudent: Student | null = null;
+  let bestDistance = Infinity;
+  let secondBestDistance = Infinity;
+
+  for (const entry of index) {
+    let minStudentDist = Infinity;
+    for (const refDesc of entry.descriptors) {
+      const dist = faceapi.euclideanDistance(primary.descriptor, refDesc);
+      if (dist < minStudentDist) {
+        minStudentDist = dist;
+      }
+    }
+    if (minStudentDist < bestDistance) {
+      secondBestDistance = bestDistance;
+      bestDistance = minStudentDist;
+      bestStudent = entry.student;
+    } else if (minStudentDist < secondBestDistance) {
+      secondBestDistance = minStudentDist;
+    }
+  }
+
+  // Guard against false matches only when two students are borderline & nearly tied
+  const isBorderline = bestDistance > 0.51;
+  const isAmbiguous =
+    index.length > 1 &&
+    isBorderline &&
+    secondBestDistance - bestDistance < STRICT_AMBIGUOUS_MARGIN;
+
   const matched =
-    bestStudent && bestDistance <= MATCH_DISTANCE_THRESHOLD
+    bestStudent && bestDistance <= MATCH_DISTANCE_THRESHOLD && !isAmbiguous
       ? {
           student: bestStudent,
           distance: bestDistance,
           confidence: Math.max(
-            55,
-            Math.min(99, Math.round((1 - bestDistance / 0.9) * 100))
+            58,
+            Math.min(99, Math.round((1 - bestDistance / 0.92) * 100))
           ),
         }
       : null;
@@ -215,7 +336,7 @@ export async function matchFaceFromImageFile(
   const objectUrl = URL.createObjectURL(file);
   try {
     const img = await loadImageForFace(objectUrl);
-    return await detectFaceAndMatch(img, index);
+    return await detectFaceAndMatch(img, index, true);
   } finally {
     URL.revokeObjectURL(objectUrl);
   }

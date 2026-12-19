@@ -443,7 +443,7 @@ export function DailyCheckView() {
             // Skip frame error gracefully
           }
         }
-        await new Promise((res) => window.setTimeout(res, 260));
+        await new Promise((res) => window.setTimeout(res, 60));
       }
     },
     [lang]
